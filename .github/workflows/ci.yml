@@ -11,6 +11,7 @@ on:
 
 permissions:
   id-token: write
+  contents: read
 
 env:
   PYTHON_VERSION: "3.12"
@@ -56,6 +57,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       id-token: write
+      contents: read
     outputs:
       image_digest: ${{ steps.publish.outputs.digest }}
       image_uri: ${{ steps.publish.outputs.image_uri }}
@@ -125,3 +127,36 @@ jobs:
           echo "- Tag: ${IMAGE_TAG}" >> "$GITHUB_STEP_SUMMARY"
           echo "- Image: ${IMAGE_URI}" >> "$GITHUB_STEP_SUMMARY"
 
+      # NEW SECTION: Update deployment repo
+      - name: Checkout deployment repository
+        if: github.ref == 'refs/heads/main'
+        uses: actions/checkout@v4
+        with:
+          repository: asingh66/spendly-deployment
+          token: ${{ secrets.GITHUB_TOKEN }}
+          path: spendly-deployment
+
+      - name: Install Kustomize
+        if: github.ref == 'refs/heads/main'
+        uses: imranismail/setup-kustomize@v2
+
+      - name: Update image tag in deployment repo
+        if: github.ref == 'refs/heads/main'
+        env:
+          IMAGE_PATH: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GAR_REPOSITORY }}/${{ vars.IMAGE_NAME }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          cd spendly-deployment/kubernetes/overlays/dev
+          kustomize edit set image \
+            spendly="${IMAGE_PATH}:${IMAGE_TAG}"
+          cat kustomization.yaml
+
+      - name: Commit and push deployment updates
+        if: github.ref == 'refs/heads/main'
+        run: |
+          cd spendly-deployment
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add kubernetes/overlays/dev/kustomization.yaml
+          git commit -m "chore: update image tag to ${{ github.sha }}" || echo "No changes to commit"
+          git push
