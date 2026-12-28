@@ -148,7 +148,7 @@ jobs:
         run: |
           cd spendly-deployment/kubernetes/overlays/dev
           kustomize edit set image \
-            spendly="${IMAGE_PATH}:${IMAGE_TAG}"
+            spendly-image="${IMAGE_PATH}:${IMAGE_TAG}"
           cat kustomization.yaml
 
       - name: Commit and push deployment updates
